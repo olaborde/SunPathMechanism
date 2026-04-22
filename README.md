@@ -59,4 +59,4 @@ MIT — do whatever. If you print one, send me a photo.
 
 ---
 
-**Built by [Oz Laborde](https://github.com/olaborde) · [Countify](https://countifybio.com)**
+**Built by [Oz Laborde](https://github.com/olaborde) **
