@@ -1,10 +1,10 @@
-# Sun Path Mechanism
+# Sun / Shade Mechanism
 
 **Live demo:** https://olaborde.github.io/SunPathMechanism/
 
 An interactive working model of a hand-cranked gear mechanism that sweeps a sun through a daily arc — morning, noon, evening. Designed as a companion to the physical 3D-printed build.
 
-![Sun Path Mechanism Preview](https://img.shields.io/badge/status-live-success) ![Build](https://img.shields.io/badge/gears-3%3A1%20reduction-orange) ![Print](https://img.shields.io/badge/3D%20print-FDM%20ready-blue)
+![Sun / Shade Mechanism Preview](https://img.shields.io/badge/status-live-success) ![Build](https://img.shields.io/badge/gears-3%3A1%20reduction-orange) ![Print](https://img.shields.io/badge/3D%20print-FDM%20ready-blue)
 
 ## What it does
 
