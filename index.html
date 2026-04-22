@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sun Path Mechanism — Interactive 3D Print Demo</title>
+  <meta name="description" content="An interactive working model of a hand-cranked gear mechanism that sweeps a sun through a daily arc. A 3D print design demo by Countify.">
+  <meta name="author" content="Oz Laborde · Countify">
+
+  <!-- Open Graph / Social -->
+  <meta property="og:title" content="The Sun Path Mechanism">
+  <meta property="og:description" content="Interactive 3:1 gear mechanism — drag the crank to watch the sun rise, peak at noon, and set.">
+  <meta property="og:type" content="website">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,600;0,800;1,400;1,600&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+
+  <!-- Tailwind Play CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- React 18 (production builds) -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+
+  <!-- Babel Standalone for in-browser JSX transpile -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    html, body { margin: 0; padding: 0; background: #f1e8d5; }
+    body { font-family: 'Fraunces', Georgia, serif; -webkit-font-smoothing: antialiased; }
+    #root { min-height: 100vh; }
+    /* Loading state while Babel compiles */
+    .loader {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: #f1e8d5; z-index: 9999;
+      font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.3em;
+      color: #3d4d6b; text-transform: uppercase;
+    }
+    .loader.hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div id="loader" class="loader">Loading mechanism…</div>
+  <div id="root"></div>
+
+  <script type="text/babel" data-presets="react">
+    const { useState, useRef, useEffect } = React;
+
+    const GEAR_RATIO = 3;
+
+    function Gear({ cx, cy, r, teeth, rotation, fill, accent = '#1b2845' }) {
+      const toothHeight = r * 0.11;
+      const toothWidth = (2 * Math.PI * r) / teeth * 0.55;
+      const pitchR = r - toothHeight / 2;
+
+      return (
+        <g>
+          {Array.from({ length: teeth }).map((_, i) => {
+            const angle = (i / teeth) * 360 + rotation;
+            return (
+              <rect
+                key={i}
+                x={-toothWidth / 2}
+                y={-r}
+                width={toothWidth}
+                height={toothHeight + 1}
+                fill={fill}
+                stroke={accent}
+                strokeWidth="0.4"
+                rx="0.5"
+                transform={`translate(${cx}, ${cy}) rotate(${angle})`}
+              />
+            );
+          })}
+          <circle cx={cx} cy={cy} r={pitchR} fill={fill} stroke={accent} strokeWidth="1" />
+          <g transform={`translate(${cx}, ${cy}) rotate(${rotation})`}>
+            <circle r={pitchR * 0.15} fill={accent} />
+            <line x1="0" y1={-pitchR * 0.65} x2="0" y2={-pitchR * 0.3} stroke={accent} strokeWidth="1.2" opacity="0.4" />
+            <line x1="0" y1={pitchR * 0.65} x2="0" y2={pitchR * 0.3} stroke={accent} strokeWidth="1.2" opacity="0.4" />
+            <line x1={-pitchR * 0.65} y1="0" x2={-pitchR * 0.3} y2="0" stroke={accent} strokeWidth="1.2" opacity="0.4" />
+            <line x1={pitchR * 0.65} y1="0" x2={pitchR * 0.3} y2="0" stroke={accent} strokeWidth="1.2" opacity="0.4" />
+          </g>
+        </g>
+      );
+    }
+
+    function SunMechanism() {
+      const [crankAngle, setCrankAngle] = useState(0);
+      const [isDragging, setIsDragging] = useState(false);
+      const [hasInteracted, setHasInteracted] = useState(false);
+      const dragRef = useRef(null);
+      const svgRef = useRef(null);
+
+      const W = 800, H = 520;
+      const gear = { x: 290, y: 340, pitchR: 48, outerR: 50 };
+      const pinion = { x: gear.x + 64, y: gear.y, pitchR: 16, outerR: 18 };
+      const armLength = 195;
+      const horizonY = gear.y;
+
+      const pinionRot = crankAngle;
+      const gearRot = -crankAngle / GEAR_RATIO;
+      const armAngle = -90 + gearRot;
+      const armRad = (armAngle * Math.PI) / 180;
+
+      const sunX = gear.x + armLength * Math.cos(armRad);
+      const sunY = gear.y + armLength * Math.sin(armRad);
+      const sunAboveHorizon = sunY < horizonY - 2;
+
+      const hoursOffset = (gearRot / 360) * 24;
+      let hour = (12 + hoursOffset) % 24;
+      while (hour < 0) hour += 24;
+      const hh = Math.floor(hour);
+      const mm = Math.floor((hour - hh) * 60);
+      const timeStr = `${hh.toString().padStart(2, '0')}:${mm.toString().padStart(2, '0')}`;
+
+      let timeLabel = 'NIGHT';
+      if (hour >= 5 && hour < 8) timeLabel = 'DAWN';
+      else if (hour >= 8 && hour < 11) timeLabel = 'MORNING';
+      else if (hour >= 11 && hour < 14) timeLabel = 'NOON';
+      else if (hour >= 14 && hour < 17) timeLabel = 'AFTERNOON';
+      else if (hour >= 17 && hour < 20) timeLabel = 'EVENING';
+
+      const proximityToNoon = sunAboveHorizon ? Math.max(0, 1 - Math.abs(sunY - (horizonY - armLength)) / armLength) : 0;
+
+      const skyTop = sunAboveHorizon
+        ? `rgb(${Math.round(250 - (1-proximityToNoon)*30)}, ${Math.round(229 - (1-proximityToNoon)*60)}, ${Math.round(200 - (1-proximityToNoon)*100)})`
+        : 'rgb(30, 40, 70)';
+      const skyBottom = sunAboveHorizon
+        ? `rgb(${Math.round(244 - (1-proximityToNoon)*40)}, ${Math.round(200 - (1-proximityToNoon)*50)}, ${Math.round(142 - (1-proximityToNoon)*40)})`
+        : 'rgb(60, 70, 110)';
+
+      const crankArm = 28;
+      const crankRad = (crankAngle * Math.PI) / 180;
+      const knobX = pinion.x + crankArm * Math.cos(crankRad);
+      const knobY = pinion.y + crankArm * Math.sin(crankRad);
+
+      const getSvgPoint = (e) => {
+        const svg = svgRef.current;
+        if (!svg) return { x: 0, y: 0 };
+        const pt = svg.createSVGPoint();
+        pt.x = e.clientX;
+        pt.y = e.clientY;
+        const ctm = svg.getScreenCTM();
+        if (!ctm) return { x: 0, y: 0 };
+        const p = pt.matrixTransform(ctm.inverse());
+        return { x: p.x, y: p.y };
+      };
+
+      const angleFromPinion = (x, y) => Math.atan2(y - pinion.y, x - pinion.x) * 180 / Math.PI;
+
+      const handlePointerDown = (e) => {
+        e.stopPropagation();
+        e.target.setPointerCapture(e.pointerId);
+        const { x, y } = getSvgPoint(e);
+        dragRef.current = { lastAngle: angleFromPinion(x, y) };
+        setIsDragging(true);
+        setHasInteracted(true);
+      };
+
+      const handlePointerMove = (e) => {
+        if (!dragRef.current) return;
+        const { x, y } = getSvgPoint(e);
+        const current = angleFromPinion(x, y);
+        let delta = current - dragRef.current.lastAngle;
+        if (delta > 180) delta -= 360;
+        if (delta < -180) delta += 360;
+        setCrankAngle((prev) => prev + delta);
+        dragRef.current.lastAngle = current;
+      };
+
+      const handlePointerUp = () => {
+        dragRef.current = null;
+        setIsDragging(false);
+      };
+
+      const reset = () => { setCrankAngle(0); setHasInteracted(false); };
+
+      const ink = '#1b2845';
+      const rust = '#b84b2b';
+      const sage = '#6b8776';
+      const teal = '#2d5a4c';
+      const sunOrange = '#f3a950';
+      const paper = '#f1e8d5';
+
+      const armModulo = ((armAngle % 360) + 360) % 360;
+      const nearNoon = Math.abs(armModulo - 270) < 15 || Math.abs(armModulo - 270) > 345;
+
+      return (
+        <div
+          className="min-h-screen w-full flex items-center justify-center p-6"
+          style={{
+            background: paper,
+            backgroundImage: `radial-gradient(ellipse at 20% 10%, rgba(243,169,80,0.1), transparent 50%), radial-gradient(ellipse at 80% 90%, rgba(45,90,76,0.08), transparent 50%)`,
+            fontFamily: 'Fraunces, Georgia, serif',
+          }}
+        >
+          <div className="w-full max-w-5xl">
+            <div className="flex justify-between items-end pb-3 mb-2 border-b-2" style={{ borderColor: ink }}>
+              <div>
+                <div className="text-xs uppercase mb-1" style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.25em', color: '#3d4d6b' }}>
+                  Interactive Working Model
+                </div>
+                <h1 className="text-4xl leading-none" style={{ color: ink, fontWeight: 400 }}>
+                  The <em style={{ color: rust, fontWeight: 800, fontStyle: 'italic' }}>Sun Path</em> Mechanism
+                </h1>
+              </div>
+              <div className="text-right">
+                <div className="text-xs uppercase" style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.25em', color: nearNoon ? rust : '#3d4d6b', fontWeight: nearNoon ? 500 : 400 }}>
+                  {timeLabel}
+                </div>
+                <div className="text-5xl tabular-nums leading-none mt-1" style={{ fontFamily: 'JetBrains Mono, monospace', fontWeight: 300, color: ink }}>
+                  {timeStr}
+                </div>
+              </div>
+            </div>
+
+            <div className="text-xs uppercase mb-4 pb-3 border-b" style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.3em', color: '#3d4d6b', borderColor: ink, textAlign: 'center' }}>
+              Cutaway View · Drag the rust-colored knob to turn the crank
+            </div>
+
+            <div className="relative border-2 overflow-hidden" style={{ borderColor: ink, background: '#1e2846' }}>
+              <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="w-full h-auto block" style={{ touchAction: 'none' }}>
+                <defs>
+                  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={skyTop} />
+                    <stop offset="100%" stopColor={skyBottom} />
+                  </linearGradient>
+                  <radialGradient id="sunGlow" cx="0.5" cy="0.5" r="0.5">
+                    <stop offset="0%" stopColor="#ffe19c" />
+                    <stop offset="60%" stopColor="#f3a950" />
+                    <stop offset="100%" stopColor="#d97531" />
+                  </radialGradient>
+                  <radialGradient id="sunHalo" cx="0.5" cy="0.5" r="0.5">
+                    <stop offset="0%" stopColor="rgba(255, 225, 156, 0.5)" />
+                    <stop offset="100%" stopColor="rgba(255, 225, 156, 0)" />
+                  </radialGradient>
+                  <pattern id="machineBg" x="0" y="0" width="40" height="40" patternUnits="userSpaceOnUse">
+                    <rect width="40" height="40" fill="#2b3656" />
+                    <circle cx="20" cy="20" r="0.8" fill="#3d4d6b" />
+                  </pattern>
+                </defs>
+
+                <rect x="0" y="0" width={W} height={horizonY} fill="url(#sky)" />
+
+                {!sunAboveHorizon && (
+                  <g fill="#fae5c8" opacity="0.7">
+                    <circle cx="80" cy="60" r="0.8" />
+                    <circle cx="180" cy="100" r="1.2" />
+                    <circle cx="250" cy="40" r="0.6" />
+                    <circle cx="420" cy="80" r="1" />
+                    <circle cx="560" cy="50" r="0.9" />
+                    <circle cx="650" cy="120" r="1.1" />
+                    <circle cx="720" cy="70" r="0.7" />
+                    <circle cx="150" cy="180" r="0.7" />
+                    <circle cx="680" cy="200" r="0.8" />
+                  </g>
+                )}
+
+                <g opacity={sunAboveHorizon ? 0.15 : 0.05} stroke={rust} strokeWidth="0.5" fill="none">
+                  {Array.from({ length: 9 }).map((_, i) => {
+                    const a = (i / 9) * 180 + 180;
+                    const rad = (a * Math.PI) / 180;
+                    return (
+                      <line key={i} x1={gear.x} y1={gear.y}
+                        x2={gear.x + 400 * Math.cos(rad)}
+                        y2={gear.y + 400 * Math.sin(rad)} />
+                    );
+                  })}
+                </g>
+
+                <path
+                  d={`M ${gear.x - armLength},${horizonY} A ${armLength},${armLength} 0 0 1 ${gear.x + armLength},${horizonY}`}
+                  fill="none"
+                  stroke={sunAboveHorizon ? ink : '#fae5c8'}
+                  strokeWidth="0.7"
+                  strokeDasharray="4,4"
+                  opacity="0.3"
+                />
+
+                {[
+                  { label: 'MORNING', x: gear.x - armLength, y: horizonY, tx: -12, anchor: 'end' },
+                  { label: 'NOON', x: gear.x, y: horizonY - armLength, tx: 0, anchor: 'middle', vy: -12, highlight: nearNoon },
+                  { label: 'EVENING', x: gear.x + armLength, y: horizonY, tx: 12, anchor: 'start' },
+                ].map((m, i) => (
+                  <g key={i}>
+                    <circle cx={m.x} cy={m.y} r={m.highlight ? 5 : 3.5} fill={m.highlight ? rust : sunAboveHorizon ? ink : '#fae5c8'} />
+                    <text x={m.x + m.tx} y={m.y + (m.vy || 4)} textAnchor={m.anchor}
+                      fontSize="10" letterSpacing="2"
+                      fill={m.highlight ? rust : sunAboveHorizon ? ink : '#fae5c8'}
+                      fontWeight={m.highlight ? 700 : 500}
+                      fontFamily="JetBrains Mono, monospace" opacity="0.9">
+                      {m.label}
+                    </text>
+                  </g>
+                ))}
+
+                {sunAboveHorizon && (
+                  <g transform={`translate(${sunX}, ${sunY})`}>
+                    <circle r="55" fill="url(#sunHalo)" />
+                    <g fill={sunOrange}>
+                      {Array.from({ length: 12 }).map((_, i) => (
+                        <polygon key={i} points="0,-36 -4.5,-23 4.5,-23"
+                          transform={`rotate(${i * 30 + gearRot * 0.3})`} opacity="0.9" />
+                      ))}
+                    </g>
+                    <circle r="22" fill="url(#sunGlow)" stroke={ink} strokeWidth="1" />
+                    <circle cx="-9" cy="4" r="3.5" fill="#e88b5f" opacity="0.6" />
+                    <circle cx="9" cy="4" r="3.5" fill="#e88b5f" opacity="0.6" />
+                    <path d="M -12,-4 Q -8,-9 -4,-4" fill="none" stroke={ink} strokeWidth="1.8" strokeLinecap="round" />
+                    <path d="M 4,-4 Q 8,-9 12,-4" fill="none" stroke={ink} strokeWidth="1.8" strokeLinecap="round" />
+                    <path d="M -6,7 Q 0,12 6,7" fill="none" stroke={ink} strokeWidth="1.8" strokeLinecap="round" />
+                  </g>
+                )}
+
+                <rect x="0" y={horizonY} width={W} height={H - horizonY} fill="url(#machineBg)" />
+                <line x1="0" y1={horizonY} x2={W} y2={horizonY} stroke={teal} strokeWidth="3" />
+                <line x1="0" y1={horizonY + 3} x2={W} y2={horizonY + 3} stroke={ink} strokeWidth="0.5" opacity="0.6" />
+
+                <g>
+                  <path
+                    d={`M 0,${horizonY} Q ${W*0.08},${horizonY - 8} ${W*0.15},${horizonY - 3} Q ${W*0.22},${horizonY - 6} ${W*0.3},${horizonY - 1} L ${W*0.68},${horizonY - 1} Q ${W*0.75},${horizonY - 8} ${W*0.82},${horizonY - 2} Q ${W*0.9},${horizonY - 10} ${W},${horizonY} L ${W},${horizonY + 3} L 0,${horizonY + 3} Z`}
+                    fill={teal}
+                  />
+                  <g fill="#1b2845">
+                    <g transform={`translate(${W*0.08}, ${horizonY - 3})`}>
+                      <rect x="-1.5" y="-40" width="3" height="40" fill="#1e1208" />
+                      <path d="M 0,-40 Q -16,-46 -26,-38 Q -18,-43 -10,-40 Z" fill={teal} />
+                      <path d="M 0,-40 Q 16,-46 26,-38 Q 18,-43 10,-40 Z" fill={teal} />
+                      <path d="M 0,-40 Q -8,-56 -18,-58 Q -10,-52 -4,-44 Z" fill={teal} />
+                      <path d="M 0,-40 Q 8,-56 18,-58 Q 10,-52 4,-44 Z" fill={teal} />
+                      <path d="M 0,-40 Q 0,-60 -4,-63 Q 3,-57 2,-46 Z" fill={teal} />
+                    </g>
+                    <g transform={`translate(${W*0.95}, ${horizonY})`}>
+                      <rect x="-1.5" y="-32" width="3" height="32" fill="#1e1208" />
+                      <path d="M 0,-32 Q -13,-37 -21,-30 Z" fill={teal} />
+                      <path d="M 0,-32 Q 13,-37 21,-30 Z" fill={teal} />
+                      <path d="M 0,-32 Q -6,-46 -14,-48 Z" fill={teal} />
+                      <path d="M 0,-32 Q 6,-46 14,-48 Z" fill={teal} />
+                    </g>
+                  </g>
+                </g>
+
+                <text x="20" y={horizonY + 25} fontSize="9" letterSpacing="2.5" fill="#7a8ab0"
+                      fontFamily="JetBrains Mono, monospace" fontWeight="500">
+                  MECHANISM CHAMBER · CUTAWAY
+                </text>
+
+                <g transform={`translate(${gear.x}, ${gear.y}) rotate(${armAngle + 90})`}>
+                  <rect x="-5" y={-armLength + 8} width="10" height={armLength - 8} fill={sage} stroke={ink} strokeWidth="1" rx="3" />
+                  <circle cx="0" cy={-armLength + 8} r="7" fill={sage} stroke={ink} strokeWidth="1" />
+                  <circle cx="0" cy={-armLength + 8} r="2.5" fill={ink} />
+                </g>
+
+                <Gear cx={gear.x} cy={gear.y} r={gear.outerR} teeth={48} rotation={gearRot} fill={sage} />
+                <Gear cx={pinion.x} cy={pinion.y} r={pinion.outerR} teeth={16} rotation={pinionRot} fill={rust} />
+
+                <circle cx={gear.x} cy={gear.y} r="3" fill={ink} />
+                <circle cx={pinion.x} cy={pinion.y} r="2.5" fill={ink} />
+
+                <g transform={`translate(${pinion.x}, ${pinion.y}) rotate(${crankAngle})`}>
+                  <rect x="0" y="-3" width={crankArm} height="6" fill={ink} rx="2" />
+                  <circle cx="0" cy="0" r="2" fill="#fae5c8" />
+                </g>
+
+                <g
+                  style={{ cursor: isDragging ? 'grabbing' : 'grab' }}
+                  onPointerDown={handlePointerDown}
+                  onPointerMove={handlePointerMove}
+                  onPointerUp={handlePointerUp}
+                  onPointerCancel={handlePointerUp}
+                >
+                  {!hasInteracted && (
+                    <g transform={`translate(${knobX}, ${knobY})`}>
+                      <circle r="14" fill="none" stroke={rust} strokeWidth="1.5" opacity="0.6">
+                        <animate attributeName="r" values="12;24;12" dur="1.8s" repeatCount="indefinite" />
+                        <animate attributeName="opacity" values="0.8;0;0.8" dur="1.8s" repeatCount="indefinite" />
+                      </circle>
+                    </g>
+                  )}
+                  <circle cx={knobX} cy={knobY} r="22" fill="transparent" />
+                  <circle cx={knobX} cy={knobY} r="10" fill={rust} stroke={ink} strokeWidth="1.5" />
+                  <circle cx={knobX} cy={knobY} r="3" fill="#fae5c8" />
+                </g>
+
+                {!hasInteracted && (
+                  <g opacity="0.85">
+                    <text x={pinion.x} y={pinion.y + 80} textAnchor="middle"
+                          fontSize="11" letterSpacing="2" fill={rust}
+                          fontFamily="JetBrains Mono, monospace" fontWeight="500">
+                      ↺ DRAG ME ↻
+                    </text>
+                  </g>
+                )}
+
+                <g transform={`translate(${W - 150}, ${horizonY + 30})`}>
+                  <text fontSize="9" letterSpacing="2" fill="#7a8ab0" fontFamily="JetBrains Mono, monospace">
+                    <tspan x="0" dy="0">GEAR RATIO 3:1</tspan>
+                    <tspan x="0" dy="14">PINION 16T · MAIN 48T</tspan>
+                    <tspan x="0" dy="14">CENTER DIST 64mm</tspan>
+                  </text>
+                </g>
+
+                <rect x="0" y={H - 20} width={W} height="20" fill="#c4a77a" />
+                <rect x="0" y={H - 20} width={W} height="1.5" fill={ink} opacity="0.5" />
+                <text x={W / 2} y={H - 7} textAnchor="middle" fontSize="9" letterSpacing="3"
+                      fill={ink} fontFamily="JetBrains Mono, monospace" opacity="0.7">
+                  BASE PLATE — 200 × 130 × 4 mm
+                </text>
+              </svg>
+            </div>
+
+            <div className="mt-4 flex justify-between items-center flex-wrap gap-4">
+              <div className="flex gap-6 text-xs flex-wrap"
+                   style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.12em', color: '#3d4d6b', textTransform: 'uppercase' }}>
+                <div><span style={{ opacity: 0.6 }}>Crank </span><span className="tabular-nums" style={{ color: ink, fontWeight: 500 }}>{crankAngle >= 0 ? '+' : ''}{Math.round(crankAngle)}°</span></div>
+                <div><span style={{ opacity: 0.6 }}>Gear </span><span className="tabular-nums" style={{ color: ink, fontWeight: 500 }}>{gearRot >= 0 ? '+' : ''}{Math.round(gearRot)}°</span></div>
+                <div><span style={{ opacity: 0.6 }}>Turns </span><span className="tabular-nums" style={{ color: ink, fontWeight: 500 }}>{(crankAngle / 360).toFixed(2)}</span></div>
+                <div><span style={{ opacity: 0.6 }}>Days </span><span className="tabular-nums" style={{ color: rust, fontWeight: 600 }}>{(crankAngle / (360 * GEAR_RATIO)).toFixed(2)}</span></div>
+              </div>
+              <button onClick={reset}
+                className="px-5 py-2 text-xs uppercase hover:opacity-70 transition-opacity"
+                style={{ border: `1.5px solid ${ink}`, color: ink, background: 'transparent', fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.25em', cursor: 'pointer', fontWeight: 500 }}>
+                Reset to Noon
+              </button>
+            </div>
+
+            <div className="mt-6 pt-4 border-t text-center italic"
+                 style={{ borderColor: ink, color: ink, fontFamily: 'Fraunces, Georgia, serif', fontSize: '13px', opacity: 0.7 }}>
+              One full day = three crank rotations · The 3:1 reduction turns fast hand motion into a slow, stately arc across the sky
+            </div>
+
+            <div className="mt-8 pt-4 text-center"
+                 style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: '10px', letterSpacing: '0.25em', color: '#3d4d6b', textTransform: 'uppercase', opacity: 0.7 }}>
+              A Countify workshop design · 3D print ready · <a href="https://github.com/olaborde/SunPathMechanism" style={{ color: rust, textDecoration: 'underline' }}>Source on GitHub</a>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // Mount
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<SunMechanism />);
+
+    // Hide loader once mounted
+    setTimeout(() => {
+      const loader = document.getElementById('loader');
+      if (loader) loader.classList.add('hidden');
+    }, 100);
+  </script>
+</body>
+</html>
