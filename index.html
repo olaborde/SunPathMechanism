@@ -492,8 +492,10 @@
                 {!hasInteracted && (
                   <g opacity="0.85" pointerEvents="none">
                     <text x={pinion.x} y={pinion.y + (isCompact ? 100 : 80)} textAnchor="middle"
-                          fontSize={isCompact ? 14 : 11} letterSpacing="2" fill={rust}
-                          fontFamily="JetBrains Mono, monospace" fontWeight="500">
+                          fontSize={isCompact ? 14 : 11} letterSpacing="2" fill="#f8f3e7"
+                          stroke="rgba(27, 40, 69, 0.95)" strokeWidth={isCompact ? 1.2 : 1}
+                          paintOrder="stroke fill"
+                          fontFamily="JetBrains Mono, monospace" fontWeight="600">
                       ↺ DRAG IN A CIRCLE ↻
                     </text>
                   </g>
@@ -575,7 +577,29 @@
                 </figure>
                 <figure className="border bg-white/60 p-1" style={{ borderColor: ink }}>
                   <video src="assets/process-assembly.mp4" className="w-full h-44 object-cover" controls playsInline preload="metadata" />
-                  <figcaption className="text-[10px] uppercase mt-1 text-center" style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.14em', color: '#3d4d6b' }}>Assembly</figcaption>
+                  <figcaption className="text-[10px] uppercase mt-1 text-center" style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.14em', color: '#3d4d6b' }}>3D Printing</figcaption>
+                </figure>
+              </div>
+
+              <div className="text-xs uppercase mt-6 mb-3 text-center" style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.22em', color: '#3d4d6b' }}>
+                Process update
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <figure className="border bg-white/60 p-1" style={{ borderColor: ink }}>
+                  <img src="assets/process-measurements.png" alt="Hand sketch with Rhino dimensions and notes" className="w-full h-52 object-cover" />
+                  <figcaption className="text-[10px] uppercase mt-1 text-center" style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.14em', color: '#3d4d6b' }}>Rhino measurements</figcaption>
+                </figure>
+                <figure className="border bg-white/60 p-1" style={{ borderColor: ink }}>
+                  <img src="assets/process-fabrics.png" alt="Painted fabric strip samples in blue red and yellow" className="w-full h-52 object-cover" />
+                  <figcaption className="text-[10px] uppercase mt-1 text-center" style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.14em', color: '#3d4d6b' }}>Fabric tests</figcaption>
+                </figure>
+                <figure className="border bg-white/60 p-1" style={{ borderColor: ink }}>
+                  <img src="assets/process-roof-assembly.png" alt="Roof assembly workspace with clamped frame and mesh pieces" className="w-full h-64 object-contain bg-white/70" />
+                  <figcaption className="text-[10px] uppercase mt-1 text-center" style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.14em', color: '#3d4d6b' }}>Roof assembly in progress</figcaption>
+                </figure>
+                <figure className="border bg-white/60 p-1" style={{ borderColor: ink }}>
+                  <img src="assets/process-sun-structure.png" alt="Rendered sun and city structure over geared mechanism box" className="w-full h-64 object-contain bg-white/70" />
+                  <figcaption className="text-[10px] uppercase mt-1 text-center" style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.14em', color: '#3d4d6b' }}>Sun structure render</figcaption>
                 </figure>
               </div>
             </div>
