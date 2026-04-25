@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sun / Shade Mechanism — Interactive 3D Print Demo</title>
+  <title>Sun and Shadow Mechanism — Interactive 3D Print Demo</title>
   <meta name="description" content="An interactive working model of a hand-cranked gear mechanism that sweeps a sun through a daily arc. A 3D print design demo by Countify.">
   <meta name="author" content="Oz Laborde · Countify">
 
   <!-- Open Graph / Social -->
-  <meta property="og:title" content="Sun / Shade Mechanism">
+  <meta property="og:title" content="Sun and Shadow Mechanism">
   <meta property="og:description" content="Interactive 3:1 gear mechanism — drag the crank to watch the sun rise, peak at noon, and set.">
   <meta property="og:type" content="website">
 
@@ -89,14 +89,31 @@
       const [crankAngle, setCrankAngle] = useState(0);
       const [isDragging, setIsDragging] = useState(false);
       const [hasInteracted, setHasInteracted] = useState(false);
+      const [isCompact, setIsCompact] = useState(
+        () => (typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches)
+      );
       const dragRef = useRef(null);
       const svgRef = useRef(null);
+
+      useEffect(() => {
+        const mql = window.matchMedia('(max-width: 640px)');
+        const apply = () => setIsCompact(mql.matches);
+        apply();
+        mql.addEventListener('change', apply);
+        return () => mql.removeEventListener('change', apply);
+      }, []);
 
       const W = 800, H = 520;
       const gear = { x: 290, y: 340, pitchR: 48, outerR: 50 };
       const pinion = { x: gear.x + 64, y: gear.y, pitchR: 16, outerR: 18 };
       const armLength = 195;
       const horizonY = gear.y;
+
+      const crankArm = isCompact ? 48 : 35;
+      const knobR = isCompact ? 24 : 15;
+      const crankH = isCompact ? 8.5 : 7;
+      // Large invisible disc: drag anywhere around the pinion (intuitive on touch). Radius in SVG user units.
+      const interactionDiscR = isCompact ? 112 : 74;
 
       const pinionRot = crankAngle;
       const gearRot = -crankAngle / GEAR_RATIO;
@@ -113,6 +130,7 @@
       const hh = Math.floor(hour);
       const mm = Math.floor((hour - hh) * 60);
       const timeStr = `${hh.toString().padStart(2, '0')}:${mm.toString().padStart(2, '0')}`;
+      const location = { lat: 25.79049172363192, lon: -80.136138219122 };
 
       let timeLabel = 'NIGHT';
       if (hour >= 5 && hour < 8) timeLabel = 'DAWN';
@@ -120,6 +138,51 @@
       else if (hour >= 11 && hour < 14) timeLabel = 'NOON';
       else if (hour >= 14 && hour < 17) timeLabel = 'AFTERNOON';
       else if (hour >= 17 && hour < 20) timeLabel = 'EVENING';
+
+      // Approximate solar model anchored to the project site (Miami Beach).
+      const now = new Date();
+      const yearStart = new Date(now.getFullYear(), 0, 0);
+      const dayOfYear = Math.floor((now - yearStart) / 86400000);
+      const gamma = (2 * Math.PI / 365) * (dayOfYear - 1 + (hour - 12) / 24);
+      const decl = 0.006918
+        - 0.399912 * Math.cos(gamma)
+        + 0.070257 * Math.sin(gamma)
+        - 0.006758 * Math.cos(2 * gamma)
+        + 0.000907 * Math.sin(2 * gamma)
+        - 0.002697 * Math.cos(3 * gamma)
+        + 0.00148 * Math.sin(3 * gamma);
+      const eqTime = 229.18 * (
+        0.000075
+        + 0.001868 * Math.cos(gamma)
+        - 0.032077 * Math.sin(gamma)
+        - 0.014615 * Math.cos(2 * gamma)
+        - 0.040849 * Math.sin(2 * gamma)
+      );
+      const miamiUtcOffsetHours = -4; // EDT approximation; keeps shadow tied to site longitude.
+      const timeOffset = eqTime + 4 * location.lon - 60 * miamiUtcOffsetHours;
+      const trueSolarMinutes = (hour * 60 + timeOffset + 1440) % 1440;
+      let hourAngleDeg = trueSolarMinutes / 4 - 180;
+      if (hourAngleDeg < -180) hourAngleDeg += 360;
+      const latRad = location.lat * Math.PI / 180;
+      const haRad = hourAngleDeg * Math.PI / 180;
+      const cosZenith = Math.min(1, Math.max(-1, Math.sin(latRad) * Math.sin(decl) + Math.cos(latRad) * Math.cos(decl) * Math.cos(haRad)));
+      const zenith = Math.acos(cosZenith);
+      const solarElevationDeg = 90 - (zenith * 180 / Math.PI);
+      const solarAzimuthRad = Math.atan2(
+        Math.sin(haRad),
+        Math.cos(haRad) * Math.sin(latRad) - Math.tan(decl) * Math.cos(latRad)
+      ) + Math.PI;
+
+      const shadowBase = { x: gear.x + 2, y: horizonY + 6 };
+      const shadowVisible = solarElevationDeg > 0;
+      const shadowAzimuthRad = solarAzimuthRad + Math.PI;
+      // Scene is mirrored relative to true east/west, so flip x sign for intuitive sunrise/sunset sweep.
+      const shadowDirX = -Math.sin(shadowAzimuthRad);
+      const rawShadowLength = 52 / Math.tan(Math.max(0.1, solarElevationDeg * Math.PI / 180));
+      const shadowLength = Math.max(24, Math.min(250, rawShadowLength));
+      const shadowEndX = shadowBase.x + shadowDirX * shadowLength;
+      const shadowEndY = shadowBase.y + 18 + shadowLength * 0.18;
+      const shadowSpread = Math.max(7, Math.min(28, shadowLength * 0.08));
 
       const proximityToNoon = sunAboveHorizon ? Math.max(0, 1 - Math.abs(sunY - (horizonY - armLength)) / armLength) : 0;
 
@@ -130,7 +193,6 @@
         ? `rgb(${Math.round(244 - (1-proximityToNoon)*40)}, ${Math.round(200 - (1-proximityToNoon)*50)}, ${Math.round(142 - (1-proximityToNoon)*40)})`
         : 'rgb(60, 70, 110)';
 
-      const crankArm = 28;
       const crankRad = (crankAngle * Math.PI) / 180;
       const knobX = pinion.x + crankArm * Math.cos(crankRad);
       const knobY = pinion.y + crankArm * Math.sin(crankRad);
@@ -151,6 +213,7 @@
 
       const handlePointerDown = (e) => {
         e.stopPropagation();
+        if (e.pointerType === 'touch') e.preventDefault();
         e.target.setPointerCapture(e.pointerId);
         const { x, y } = getSvgPoint(e);
         dragRef.current = { lastAngle: angleFromPinion(x, y) };
@@ -197,13 +260,20 @@
         >
           <div className="w-full max-w-5xl">
             <div className="flex justify-between items-end pb-3 mb-2 border-b-2" style={{ borderColor: ink }}>
-              <div>
+              <div className="flex items-end gap-3">
+                <img
+                  src="assets/logo.png"
+                  alt="Sun and Shadow logo"
+                  className="w-14 h-14 sm:w-16 sm:h-16 object-contain"
+                />
+                <div>
                 <div className="text-xs uppercase mb-1" style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.25em', color: '#3d4d6b' }}>
                   Interactive Working Model
                 </div>
                 <h1 className="text-4xl leading-none" style={{ color: ink, fontWeight: 400 }}>
-                  Sun / <em style={{ color: rust, fontWeight: 800, fontStyle: 'italic' }}>Shade</em> Mechanism
+                  Sun and <em style={{ color: rust, fontWeight: 800, fontStyle: 'italic' }}>Shadow</em> Mechanism
                 </h1>
+              </div>
               </div>
               <div className="text-right">
                 <div className="text-xs uppercase" style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.25em', color: nearNoon ? rust : '#3d4d6b', fontWeight: nearNoon ? 500 : 400 }}>
@@ -215,11 +285,13 @@
               </div>
             </div>
 
-            <div className="text-xs uppercase mb-4 pb-3 border-b" style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.3em', color: '#3d4d6b', borderColor: ink, textAlign: 'center' }}>
-              Cutaway View · Drag the rust-colored knob to turn the crank
+            <div className="text-xs uppercase mb-4 pb-3 border-b" style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: isCompact ? '0.2em' : '0.3em', color: '#3d4d6b', borderColor: ink, textAlign: 'center' }}>
+              {isCompact
+                ? 'Drag in a circle around the red pinion (anywhere in the ring) to turn the crank'
+                : 'Cutaway view — drag the knob, or the whole pinion / crank area, to turn'}
             </div>
 
-            <div className="relative border-2 overflow-hidden" style={{ borderColor: ink, background: '#1e2846' }}>
+            <div className="relative border-2 overflow-hidden select-none" style={{ borderColor: ink, background: '#1e2846', WebkitUserSelect: 'none', userSelect: 'none' }}>
               <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="w-full h-auto block" style={{ touchAction: 'none' }}>
                 <defs>
                   <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
@@ -241,7 +313,16 @@
                   </pattern>
                 </defs>
 
-                <rect x="0" y="0" width={W} height={horizonY} fill="url(#sky)" />
+                <image
+                  href="assets/site-background.png"
+                  x="0"
+                  y="0"
+                  width={W}
+                  height={H}
+                  preserveAspectRatio="xMidYMid slice"
+                  opacity="0.72"
+                />
+                <rect x="0" y="0" width={W} height={horizonY} fill="url(#sky)" opacity="0.52" />
 
                 {!sunAboveHorizon && (
                   <g fill="#fae5c8" opacity="0.7">
@@ -313,9 +394,25 @@
                   </g>
                 )}
 
-                <rect x="0" y={horizonY} width={W} height={H - horizonY} fill="url(#machineBg)" />
+                <rect x="0" y={horizonY} width={W} height={H - horizonY} fill="url(#machineBg)" opacity="0.62" />
                 <line x1="0" y1={horizonY} x2={W} y2={horizonY} stroke={teal} strokeWidth="3" />
                 <line x1="0" y1={horizonY + 3} x2={W} y2={horizonY + 3} stroke={ink} strokeWidth="0.5" opacity="0.6" />
+
+                {shadowVisible && (
+                  <g opacity={0.42 + Math.min(0.28, shadowLength / 500)}>
+                    <path
+                      d={`M ${shadowBase.x - 3},${shadowBase.y} L ${shadowBase.x + 3},${shadowBase.y} L ${shadowEndX + shadowSpread},${shadowEndY} L ${shadowEndX - shadowSpread},${shadowEndY} Z`}
+                      fill="rgba(17, 25, 45, 0.48)"
+                    />
+                    <ellipse
+                      cx={shadowBase.x}
+                      cy={shadowBase.y + 2}
+                      rx="8"
+                      ry="2.6"
+                      fill="rgba(17, 25, 45, 0.5)"
+                    />
+                  </g>
+                )}
 
                 <g>
                   <path
@@ -358,9 +455,9 @@
                 <circle cx={gear.x} cy={gear.y} r="3" fill={ink} />
                 <circle cx={pinion.x} cy={pinion.y} r="2.5" fill={ink} />
 
-                <g transform={`translate(${pinion.x}, ${pinion.y}) rotate(${crankAngle})`}>
-                  <rect x="0" y="-3" width={crankArm} height="6" fill={ink} rx="2" />
-                  <circle cx="0" cy="0" r="2" fill="#fae5c8" />
+                <g transform={`translate(${pinion.x}, ${pinion.y}) rotate(${crankAngle})`} pointerEvents="none">
+                  <rect x="0" y={-crankH / 2} width={crankArm} height={crankH} fill={ink} rx="2" />
+                  <circle cx="0" cy="0" r={isCompact ? 3.2 : 2} fill="#fae5c8" />
                 </g>
 
                 <g
@@ -371,24 +468,33 @@
                   onPointerCancel={handlePointerUp}
                 >
                   {!hasInteracted && (
-                    <g transform={`translate(${knobX}, ${knobY})`}>
-                      <circle r="14" fill="none" stroke={rust} strokeWidth="1.5" opacity="0.6">
-                        <animate attributeName="r" values="12;24;12" dur="1.8s" repeatCount="indefinite" />
+                    <g transform={`translate(${knobX}, ${knobY})`} pointerEvents="none">
+                      <circle r={isCompact ? 28 : 18} fill="none" stroke={rust} strokeWidth="2" opacity="0.6">
+                        <animate attributeName="r" values={isCompact ? '26;50;26' : '16;32;16'} dur="1.8s" repeatCount="indefinite" />
                         <animate attributeName="opacity" values="0.8;0;0.8" dur="1.8s" repeatCount="indefinite" />
                       </circle>
                     </g>
                   )}
-                  <circle cx={knobX} cy={knobY} r="22" fill="transparent" />
-                  <circle cx={knobX} cy={knobY} r="10" fill={rust} stroke={ink} strokeWidth="1.5" />
-                  <circle cx={knobX} cy={knobY} r="3" fill="#fae5c8" />
+                  <g pointerEvents="none">
+                    <circle cx={knobX} cy={knobY} r={knobR} fill={rust} stroke={ink} strokeWidth={isCompact ? 2.6 : 2.1} />
+                    <circle cx={knobX} cy={knobY} r={knobR * 0.33} fill="#fae5c8" />
+                  </g>
+                  <circle
+                    cx={pinion.x}
+                    cy={pinion.y}
+                    r={interactionDiscR}
+                    fill="rgba(0,0,0,0)"
+                    style={{ touchAction: 'none' }}
+                    aria-label="Crank: drag in a circle"
+                  />
                 </g>
 
                 {!hasInteracted && (
-                  <g opacity="0.85">
-                    <text x={pinion.x} y={pinion.y + 80} textAnchor="middle"
-                          fontSize="11" letterSpacing="2" fill={rust}
+                  <g opacity="0.85" pointerEvents="none">
+                    <text x={pinion.x} y={pinion.y + (isCompact ? 100 : 80)} textAnchor="middle"
+                          fontSize={isCompact ? 14 : 11} letterSpacing="2" fill={rust}
                           fontFamily="JetBrains Mono, monospace" fontWeight="500">
-                      ↺ DRAG ME ↻
+                      ↺ DRAG IN A CIRCLE ↻
                     </text>
                   </g>
                 )}
@@ -398,6 +504,7 @@
                     <tspan x="0" dy="0">GEAR RATIO 3:1</tspan>
                     <tspan x="0" dy="14">PINION 16T · MAIN 48T</tspan>
                     <tspan x="0" dy="14">CENTER DIST 64mm</tspan>
+                    <tspan x="0" dy="14">SHADOW @ 25.7905, -80.1361</tspan>
                   </text>
                 </g>
 
@@ -430,9 +537,72 @@
               One full day = three crank rotations · The 3:1 reduction turns fast hand motion into a slow, stately arc across the sky
             </div>
 
+            <div className="mt-8 pt-6 border-t text-left max-w-2xl mx-auto"
+                 style={{ borderColor: ink }}>
+              <div className="text-xs uppercase mb-2" style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.2em', color: '#3d4d6b' }}>
+                The larger project
+              </div>
+              <p className="text-sm leading-relaxed" style={{ color: ink, fontFamily: 'Fraunces, Georgia, serif', fontWeight: 400 }}>
+                <strong>Sun and Shadow</strong> is a proposed interactive public art installation for Lincoln Road Mall, Miami Beach — shade, colored acrylic light, seating, a stained-glass-style tree, and a centerpiece sun sculpture with this same 3:1 hand-crank gear driving shadow play on the ground. The physical build (materials, costs, and sequence) is detailed in the <em>SunShade_Build</em> specification; this page is a working model of the mechanism only.
+              </p>
+            </div>
+
+            <div className="mt-8 pt-6 border-t"
+                 style={{ borderColor: ink }}>
+              <div className="text-xs uppercase mb-3 text-center" style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.22em', color: '#3d4d6b' }}>
+                Process collage
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <figure className="border bg-white/60 p-1" style={{ borderColor: ink }}>
+                  <img src="assets/process-base.png" alt="Base layout sketch process" className="w-full h-44 object-cover" />
+                  <figcaption className="text-[10px] uppercase mt-1 text-center" style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.14em', color: '#3d4d6b' }}>Base layout</figcaption>
+                </figure>
+                <figure className="border bg-white/60 p-1" style={{ borderColor: ink }}>
+                  <img src="assets/process-top-structure.png" alt="Top structure model process" className="w-full h-44 object-cover" />
+                  <figcaption className="text-[10px] uppercase mt-1 text-center" style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.14em', color: '#3d4d6b' }}>Top structure model</figcaption>
+                </figure>
+                <figure className="border bg-white/60 p-1" style={{ borderColor: ink }}>
+                  <img src="assets/process-bike-print.png" alt="3D print detail sample" className="w-full h-44 object-cover" />
+                  <figcaption className="text-[10px] uppercase mt-1 text-center" style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.14em', color: '#3d4d6b' }}>3D print prototype</figcaption>
+                </figure>
+                <figure className="border bg-white/60 p-1" style={{ borderColor: ink }}>
+                  <video src="assets/process-backboard.mp4" className="w-full h-44 object-cover" controls playsInline preload="metadata" />
+                  <figcaption className="text-[10px] uppercase mt-1 text-center" style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.14em', color: '#3d4d6b' }}>Backboard build</figcaption>
+                </figure>
+                <figure className="border bg-white/60 p-1" style={{ borderColor: ink }}>
+                  <video src="assets/process-laser-cutting.mp4" className="w-full h-44 object-cover" controls playsInline preload="metadata" />
+                  <figcaption className="text-[10px] uppercase mt-1 text-center" style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.14em', color: '#3d4d6b' }}>Laser cutting</figcaption>
+                </figure>
+                <figure className="border bg-white/60 p-1" style={{ borderColor: ink }}>
+                  <video src="assets/process-assembly.mp4" className="w-full h-44 object-cover" controls playsInline preload="metadata" />
+                  <figcaption className="text-[10px] uppercase mt-1 text-center" style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.14em', color: '#3d4d6b' }}>Assembly</figcaption>
+                </figure>
+              </div>
+            </div>
+
+            <div className="mt-8 pt-6 border-t"
+                 style={{ borderColor: ink }}>
+              <div className="text-xs uppercase mb-3 text-center" style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.22em', color: '#3d4d6b' }}>
+                Actual model (rendered)
+              </div>
+              <figure className="max-w-4xl mx-auto border bg-white/60 p-2" style={{ borderColor: ink }}>
+                <img
+                  src="assets/actual-model-rendered.png"
+                  alt="Actual rendered model of Sun and Shadow installation"
+                  className="w-full h-auto object-cover"
+                />
+                <figcaption
+                  className="text-[10px] uppercase mt-2 text-center"
+                  style={{ fontFamily: 'JetBrains Mono, monospace', letterSpacing: '0.14em', color: '#3d4d6b' }}
+                >
+                  Final physical concept model
+                </figcaption>
+              </figure>
+            </div>
+
             <div className="mt-8 pt-4 text-center"
                  style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: '10px', letterSpacing: '0.25em', color: '#3d4d6b', textTransform: 'uppercase', opacity: 0.7 }}>
-              3D print ready · <a href="https://github.com/olaborde/SunPathMechanism" style={{ color: rust, textDecoration: 'underline' }}>Source on GitHub</a>
+              Made with ❤️ by the Solaris Team
             </div>
           </div>
         </div>

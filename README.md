@@ -6,6 +6,25 @@ An interactive working model of a hand-cranked gear mechanism that sweeps a sun 
 
 ![Sun / Shade Mechanism Preview](https://img.shields.io/badge/status-live-success) ![Build](https://img.shields.io/badge/gears-3%3A1%20reduction-orange) ![Print](https://img.shields.io/badge/3D%20print-FDM%20ready-blue)
 
+## The Sun / Shade project
+
+![Sun and Shadow](assets/logo.png)
+
+**Sun / Shade** is an interactive public art installation designed for [Lincoln Road Mall](https://en.wikipedia.org/wiki/Lincoln_Road), Miami Beach. It responds to the main things visitors need in the field: **thermal comfort** (shade), **infrastructure** (seating), and **experience** (playful, hands-on art).
+
+The build turns a **40ft × 20ft** area into a shaded, colorful place where sun passes through translucent red, yellow, and blue acrylic so light patterns move on the ground. Interactive pieces include a **rotating sun sculpture** with a hand-crank **3:1 gear train** and shadow projection, LED-lit **sun benches**, a **stained-glass style tree** canopy, and **ground treatments** (pavers, lighting). The idea is to draw people during the hottest part of the day (roughly 11am–5pm) when foot traffic can drop off.
+
+| Metric | Value |
+|--------|--------|
+| Footprint | 40ft × 20ft (~12m × 6m) |
+| Max height | ~13ft (~4m) |
+| Shade coverage | ~600 sq ft |
+| Seating | 16–20 people |
+| Interactive focus | Sun sculpture, shadow disc, gear mechanism (aligned with the model in this repo) |
+| Design life | 10+ years (galvanized / powder-coated steel, outdoor-rated materials) |
+
+*Complete build document (materials, cost breakdown, sequence, suppliers, maintenance):* **SunShade_Build** — full specification prepared April 2026. This repository’s web demo is a **digital working model** of the sun sculpture’s day-arc **gear behavior** (3:1 reduction, 16T pinion / 48T main gear), not the full site installation.
+
 ## What it does
 
 Drag the rust-colored knob to turn the crank. The 16-tooth pinion rotates at 1:1 with your hand, meshed with the 48-tooth main gear at a 3:1 reduction. The arm extending from the main gear sweeps a smiling sun across an arc — rising in the east, peaking at noon, setting in the west, and disappearing below the horizon at night.
